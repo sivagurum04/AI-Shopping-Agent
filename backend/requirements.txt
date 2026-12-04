@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+langgraph
+langchain-google-genai
+requests
+python-dotenv
+pydantic
+rapidfuzz
+mysql-connector-python
