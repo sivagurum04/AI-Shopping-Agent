@@ -1,60 +1,49 @@
+
 import os
+from pathlib import Path
+
 import mysql.connector
 from dotenv import load_dotenv
 
 load_dotenv()
 
+BASE_DIR = Path(__file__).resolve().parent
+
 
 def get_db_connection():
+    config = {
+        "host": os.getenv("DB_HOST"),
+        "port": int(os.getenv("DB_PORT", "3306")),
+        "user": os.getenv("DB_USER"),
+        "password": os.getenv("DB_PASSWORD"),
+        "database": os.getenv("DB_NAME")
+    }
 
-    connection = mysql.connector.connect(
-        host=os.getenv("DB_HOST"),
-        port=int(os.getenv("DB_PORT", "3306")),
-        user=os.getenv("DB_USER"),
-        password=os.getenv("DB_PASSWORD"),
-        database=os.getenv("DB_NAME")
-    )
+    if os.getenv("DB_SSL_ENABLED", "false").lower() == "true":
+        config.update({
+            "ssl_ca": str(
+                BASE_DIR / os.getenv("DB_SSL_CA")
+            ),
+            "ssl_verify_cert": True,
+            "ssl_verify_identity": True
+        })
 
-    return connection
+    return mysql.connector.connect(**config)
 
 
-# Test database connection
 if __name__ == "__main__":
-
-    connection = None
-    cursor = None
+    connection = get_db_connection()
+    cursor = connection.cursor()
 
     try:
+        cursor.execute("SELECT DATABASE(), VERSION()")
 
-        connection = get_db_connection()
+        database, version = cursor.fetchone()
 
-        if connection.is_connected():
-
-            print("MySQL connected successfully!")
-
-            cursor = connection.cursor()
-
-            cursor.execute("SELECT DATABASE()")
-
-            print("Database:", cursor.fetchone()[0])
-
-            cursor.execute("SHOW TABLES")
-
-            print("\nAvailable tables:")
-
-            for table in cursor.fetchall():
-                print("-", table[0])
-
-    except mysql.connector.Error as error:
-
-        print("Database connection failed:", error)
+        print("Database connection successful!")
+        print("Database:", database)
+        print("Version:", version)
 
     finally:
-
-        if cursor is not None:
-            cursor.close()
-
-        if connection is not None:
-            connection.close()
-
-            print("\nConnection closed.")
+        cursor.close()
+        connection.close()

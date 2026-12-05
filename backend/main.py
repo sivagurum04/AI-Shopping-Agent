@@ -1,14 +1,18 @@
 
-from fastapi import FastAPI, HTTPException
+import os
+import logging
+
+from uuid import UUID
+from dotenv import load_dotenv
+
+from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 
-from uuid import UUID
-import logging
-
 from schemas import ChatRequest, RenameChatRequest
 from agent import shopping_agent
-
+from security import verify_access
+from rate_limiter import check_usage_limit
 from chat_repository import (
     create_chat,
     get_chats,
@@ -21,24 +25,33 @@ from chat_repository import (
 )
 
 
+load_dotenv()
+
 app = FastAPI(title="ShopAgent AI API")
 
 logger = logging.getLogger(__name__)
 
 
 # CORS configuration
+allowed_origins = [
+    origin.strip()
+    for origin in os.getenv(
+        "ALLOWED_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173"
+    ).split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173"
-    ],
+    allow_origins=allowed_origins,
     allow_credentials=False,
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["*"]
 )
 
 
+# Root endpoint
 @app.get("/")
 def root():
 
@@ -57,7 +70,13 @@ def generate_chat_title(message):
 
 
 # Chat endpoint
-@app.post("/api/chat")
+@app.post(
+    "/api/chat",
+    dependencies=[
+        Depends(verify_access),
+        Depends(check_usage_limit)
+    ]
+)
 def chat(request: ChatRequest):
 
     user_input = request.message.strip()
@@ -78,7 +97,7 @@ def chat(request: ChatRequest):
             generate_chat_title(user_input)
         )
 
-        # Restore preferences from MySQL
+        # Restore preferences from database
         previous_preferences = get_preferences(
             chat_id
         )
@@ -146,21 +165,30 @@ def chat(request: ChatRequest):
 
 
 # Retrieve all chats
-@app.get("/api/chats")
+@app.get(
+    "/api/chats",
+    dependencies=[Depends(verify_access)]
+)
 def list_chats():
 
     return get_chats()
 
 
 # Retrieve messages
-@app.get("/api/chats/{chat_id}/messages")
+@app.get(
+    "/api/chats/{chat_id}/messages",
+    dependencies=[Depends(verify_access)]
+)
 def list_messages(chat_id: UUID):
 
     return get_messages(str(chat_id))
 
 
 # Rename chat
-@app.patch("/api/chats/{chat_id}")
+@app.patch(
+    "/api/chats/{chat_id}",
+    dependencies=[Depends(verify_access)]
+)
 def update_chat(
     chat_id: UUID,
     request: RenameChatRequest
@@ -183,7 +211,10 @@ def update_chat(
 
 
 # Delete chat
-@app.delete("/api/chats/{chat_id}")
+@app.delete(
+    "/api/chats/{chat_id}",
+    dependencies=[Depends(verify_access)]
+)
 def remove_chat(chat_id: UUID):
 
     delete_chat(str(chat_id))

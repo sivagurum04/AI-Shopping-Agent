@@ -1,9 +1,42 @@
 
-const API_URL = "http://127.0.0.1:8000";
+const API_URL =
+    import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+
+
+// Get demo access key
+function getAccessKey() {
+
+    let key = sessionStorage.getItem("shopagent_access_key");
+
+    if (!key) {
+
+        key = window.prompt(
+            "Enter ShopAgent AI demo access key:"
+        );
+
+        if (key?.trim()) {
+
+            key = key.trim();
+
+            sessionStorage.setItem(
+                "shopagent_access_key",
+                key
+            );
+        }
+    }
+
+    return key?.trim() || "";
+}
 
 
 // Common API request function
 async function request(endpoint, options = {}) {
+
+    const accessKey = getAccessKey();
+
+    if (!accessKey) {
+        throw new Error("Demo access key is required.");
+    }
 
     const response = await fetch(
         `${API_URL}${endpoint}`,
@@ -11,14 +44,28 @@ async function request(endpoint, options = {}) {
             ...options,
             headers: {
                 "Content-Type": "application/json",
-                ...options.headers
+                ...options.headers,
+                Authorization: `Bearer ${accessKey}`
             }
         }
     );
 
     if (!response.ok) {
+
+        const error = await response.json().catch(() => ({}));
+
+        // Remove invalid access key
+        if (response.status === 401) {
+
+            sessionStorage.removeItem(
+                "shopagent_access_key"
+            );
+
+            throw new Error("Invalid demo access key.");
+        }
+
         throw new Error(
-            `API request failed: ${response.status}`
+            error.detail || `API request failed: ${response.status}`
         );
     }
 
