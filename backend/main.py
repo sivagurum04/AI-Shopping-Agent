@@ -41,7 +41,7 @@ allowed_origins = [
     ).split(",")
     if origin.strip()
 ]
-
+print("ACTIVE CORS ORIGINS:", allowed_origins)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
